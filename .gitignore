@@ -1,0 +1,7 @@
+.devenv/
+.direnv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.kitchen/evals/reports/
+.kitchen/eval_report.json

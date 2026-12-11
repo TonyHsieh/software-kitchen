@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Software Kitchen — Portable Layer 2 Pre-Commit Hook Shim
+set -eo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "${SCRIPT_DIR}/../guard.py"

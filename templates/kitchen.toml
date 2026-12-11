@@ -1,0 +1,114 @@
+# Software Kitchen — Portable Project Manifest
+# Repo-owned configuration. Never overwritten when upgrading `.kitchen/core/`.
+# All commands run from the repository root.
+
+[project]
+schema_version = 1
+name = "My Project"
+# Optional prefix for commands (e.g. "uv run " or "nix develop --impure --command ")
+cmd_prefix = ""
+
+[guard]
+# Gate 1: Files/directories agents cannot modify without human KITCHEN_ALLOW_INFRA_EDIT=1
+protected_files = [
+  ".kitchen/core/",
+  ".kitchen/kitchen.toml",
+  ".kitchen/REVIEW.md",
+  ".gitleaks.toml",
+  ".github/workflows",
+  "AGENTS.md",
+]
+
+# Gate 2: Additional project-specific secret regexes (merged with built-in defaults)
+extra_secret_patterns = [
+  # Twilio Account SID / Auth Token, Deepgram, ElevenLabs, etc.
+  'AC[0-9a-fA-F]{32}',
+  'SK[0-9a-fA-F]{32}',
+]
+
+# Gate 3: Test files where removing more assertions than adding is blocked
+protected_tests = [
+  # "tests/test_booking_invariants.py",
+  # "tests/test_safety.py",
+]
+# Assertion regex used for protected_tests weakening check
+assertion_regex = '(assert\b|expect\()'
+
+# Gate 3: Paths excluded from suppression scans (e.g. docs/harness itself)
+suppression_exclude_paths = [
+  ".kitchen/",
+  "AGENTS.md",
+  "plan.md",
+]
+
+# Gate 5: Linter & typechecker (leave empty string "" to skip)
+# `{staged_files}` expands to staged files matching `lint_extensions`.
+lint_extensions = [".py"]
+lint_cmd = "ruff check {staged_files}"
+typecheck_cmd = "mypy src"
+
+# Gate 6: Unit test & fast deterministic smoke command (leave "" to skip)
+unit_test_cmd = "pytest -q"
+smoke_cmd = ""
+
+# Gate 4: Architectural boundary invariants (add as many [[guard.boundaries]] blocks as needed)
+# Example for Voice Answering & Calendaring:
+# [[guard.boundaries]]
+# name = "voice-no-direct-calendar-writes"
+# path_regex = '^src/voice/.*\.py$'
+# forbid_regex = 'calendar_client\.(create|update|delete)_event'
+# message = "src/voice/ must route calendar writes through src/calendar/booking_service.py."
+
+[review]
+max_atomic_diff_lines = 150
+ollama_endpoint = "http://localhost:11434/api/generate"
+local_model = "qwen2.5-coder:7b"
+# Extra domain-specific bullet points appended to the Layer 3 reviewer system prompt
+domain_rules = [
+  "Reject tests that mock core business invariants instead of exercising real fixtures.",
+]
+
+[live_qa]
+# Optional Layer 3 live/replay QA script (e.g. voice_qa.py or browser_qa.py).
+# Must accept `--report-out <path>` and write standard JSON:
+#   {"passed": bool, "score_ratio": 0.0..1.0, "summary": "...", "details": {}}
+cmd = ""
+report_path = ".kitchen/evals/reports/live_qa_report.json"
+
+[scorecard]
+required_tier = "CONTAIN" # SHADOW / OFF | ASSIST | CONTAIN | TRANSACT
+diff_hygiene_weight = 10.0
+report_path = ".kitchen/eval_report.json"
+history_path = ".kitchen/evals/score_history.jsonl"
+
+# Pluggable Layer 4 weighted checks. Sum of (diff_hygiene_weight + checks.weight) should equal 100.0.
+# Each command can either:
+#   (a) write standard JSON to `{report_out}`: {"passed": bool, "score_ratio": float, "summary": str}
+#   (b) simply exit 0 (score_ratio=1.0) or non-zero (score_ratio=0.0) if `uses_report = false`.
+
+[[scorecard.checks]]
+name = "unit_tests"
+label = "Unit Test Suite"
+weight = 30.0
+hard_gate = true
+uses_report = false
+cmd = "pytest -q"
+
+[[scorecard.checks]]
+name = "gold_set"
+label = "Gold-Set Scenario Evals"
+weight = 40.0
+hard_gate = true
+uses_report = true
+# Example: "python3 .kitchen/evals/run_gold_set.py --report-out {report_out}"
+cmd = ""
+
+[[scorecard.checks]]
+name = "live_qa"
+label = "Live / Replay QA"
+weight = 20.0
+hard_gate = true
+uses_report = true
+# Reads the report already produced by [live_qa] (neutral full score if skipped)
+from_live_qa = true
+cmd = ""
