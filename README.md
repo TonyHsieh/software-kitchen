@@ -22,18 +22,28 @@ The Software Kitchen fixes this with **4 layered gates**:
 
 ---
 
+## Requirements
+
+- **Python 3.11+** (standard library only — zero third-party packages; no virtualenv, `devenv`, `direnv`, or `pip install` needed).
+- **Git** with `git subtree` (included in standard Git installations).
+
+---
+
 ## Quick Install (`git subtree`)
 
 From your target repository root (requires at least one commit on your repo):
 
 ```bash
-# 1. Vendor software-kitchen into .kitchen/core/
-git subtree add --prefix=.kitchen/core /home/tonyh/_Projects/software-kitchen main --squash
+# 1. Add software-kitchen as a named remote (one-time per repo)
+git remote add kitchen git@github.com:TonyHsieh/software-kitchen.git
 
-# 2. Initialize repo-owned templates (.kitchen/kitchen.toml, REVIEW.md, STATE.md), hooksPath, and .gitignore
+# 2. Vendor software-kitchen into .kitchen/core/
+git subtree add --prefix=.kitchen/core kitchen v0.1.0 --squash
+
+# 3. Initialize repo-owned templates (.kitchen/kitchen.toml, REVIEW.md, STATE.md), hooksPath, and .gitignore
 python3 .kitchen/core/init.py
 
-# 3. Verify the harness runs cleanly
+# 4. Verify the harness runs cleanly
 python3 .kitchen/core/orchestrator.py --check-only --skip-live-qa --skip-score
 ```
 
@@ -47,13 +57,13 @@ Because `.kitchen/core/` is tracked as a subtree and completely separate from `.
 
 - **Pull upstream harness improvements into a project repo:**
   ```bash
-  git subtree pull --prefix=.kitchen/core /home/tonyh/_Projects/software-kitchen main --squash
+  git subtree pull --prefix=.kitchen/core kitchen main --squash
   ```
   *(Or pin a release tag like `v0.1.0` instead of `main`.)*
 
 - **Push a harness fix made in a project repo back to `software-kitchen`:**
   ```bash
-  git subtree push --prefix=.kitchen/core /home/tonyh/_Projects/software-kitchen feat/my-fix
+  git subtree push --prefix=.kitchen/core kitchen feat/my-fix
   ```
 
 ---

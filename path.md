@@ -2,8 +2,8 @@
 
 Read this file at the start of a new project session to bootstrap the **Software Kitchen (`dev → learn → guard → review → score → merge`)** harness in under 5 minutes.
 
-- **Upstream Repo:** `/home/tonyh/_Projects/software-kitchen`
-- **Runtime Requirement:** Python **3.11+** (uses stdlib `tomllib`, zero third-party packages required for the core harness).
+- **Upstream Repo:** `git@github.com:TonyHsieh/software-kitchen.git`
+- **Runtime Requirement:** Python **3.11+** (uses stdlib `tomllib`, zero third-party packages required for the core harness — no virtualenv, `devenv`, or `direnv` needed).
 
 ---
 
@@ -12,17 +12,20 @@ Read this file at the start of a new project session to bootstrap the **Software
 Run these commands inside the **target project repository root** (must have at least one commit):
 
 ```bash
-# 1. Vendor software-kitchen into .kitchen/core/
-git subtree add --prefix=.kitchen/core /home/tonyh/_Projects/software-kitchen main --squash
+# 1. Add software-kitchen as a named remote (one-time per repo)
+git remote add kitchen git@github.com:TonyHsieh/software-kitchen.git
 
-# 2. Initialize repo-owned files (.kitchen/kitchen.toml, REVIEW.md, STATE.md), hooksPath, and .gitignore
+# 2. Vendor software-kitchen into .kitchen/core/
+git subtree add --prefix=.kitchen/core kitchen v0.1.0 --squash
+
+# 3. Initialize repo-owned files (.kitchen/kitchen.toml, REVIEW.md, STATE.md), hooksPath, and .gitignore
 python3 .kitchen/core/init.py
 
-# 3. Verify the hook & orchestrator wire up cleanly
+# 4. Verify the hook & orchestrator wire up cleanly
 python3 .kitchen/core/orchestrator.py --check-only --skip-live-qa --skip-score
 ```
 
-> **Upgrading later:** `git subtree pull --prefix=.kitchen/core /home/tonyh/_Projects/software-kitchen main --squash` upgrades only `.kitchen/core/` and never overwrites your repo-owned `.kitchen/kitchen.toml`, `REVIEW.md`, `STATE.md`, or `evals/`.
+> **Upgrading later:** `git subtree pull --prefix=.kitchen/core kitchen main --squash` upgrades only `.kitchen/core/` and never overwrites your repo-owned `.kitchen/kitchen.toml`, `REVIEW.md`, `STATE.md`, or `evals/`.
 
 ---
 
