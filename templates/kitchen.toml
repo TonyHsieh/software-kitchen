@@ -60,9 +60,15 @@ smoke_cmd = ""
 # message = "src/voice/ must route calendar writes through src/calendar/booking_service.py."
 
 [review]
-max_atomic_diff_lines = 150
-ollama_endpoint = "http://localhost:11434/api/generate"
-local_model = "qwen2.5-coder:7b"
+max_atomic_diff_lines = 300
+# Default: local llama.cpp CUDA server (Qwen4-35B-A3B via `jl up-qwen4`).
+# Also supports legacy Ollama `/api/generate`:
+#   review_endpoint = "http://localhost:11434/api/generate"
+#   local_model = "qwen2.5-coder:7b"
+review_endpoint = "http://127.0.0.1:8080/v1/chat/completions"
+local_model = "qwen4-local"
+enable_thinking = false
+timeout_seconds = 90
 # Extra domain-specific bullet points appended to the Layer 3 reviewer system prompt
 domain_rules = [
   "Reject tests that mock core business invariants instead of exercising real fixtures.",

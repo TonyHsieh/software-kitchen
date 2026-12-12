@@ -68,7 +68,8 @@ Your ONLY task is to catch test cheating, over-engineering, and leftover artifac
 EVALUATION CRITERIA:
 1. TEST SUBSTANCE: Reject tautological tests (assert True, expect(mock).toBe(mock)), and tests that do not exercise new branches.
 2. PONYTAIL / YAGNI: Reject new boilerplate/helpers when standard built-ins exist. Reject unnecessary new dependencies.
-3. RESIDUAL HYGIENE: Flag leftover print/console.log statements, TODOs, and debug flags."""
+3. RESIDUAL HYGIENE: Flag leftover print/console.log statements, TODOs, and debug flags.
+4. DECISION RULE: If `findings` is non-empty, you MUST set `decision` to `"CHANGES_REQUESTED"`."""
 
 
 def get_core_version() -> str:
@@ -135,7 +136,7 @@ def query_local_reviewer(diff_text: str, review_cfg: Dict[str, Any]) -> Tuple[st
     if not diff_text.strip():
         return "APPROVED", {"summary": "No staged diff to review.", "diff_line_count": 0, "findings": []}
 
-    max_lines = int(review_cfg.get("max_atomic_diff_lines", 150))
+    max_lines = int(review_cfg.get("max_atomic_diff_lines", 300))
     diff_lines = len(diff_text.strip().splitlines())
     if diff_lines > max_lines:
         return "ESCALATE", {
@@ -143,33 +144,77 @@ def query_local_reviewer(diff_text: str, review_cfg: Dict[str, Any]) -> Tuple[st
             "diff_line_count": diff_lines,
         }
 
-    endpoint = os.getenv("OLLAMA_ENDPOINT", review_cfg.get("ollama_endpoint", "http://localhost:11434/api/generate"))
-    model = os.getenv("LOCAL_MODEL", review_cfg.get("local_model", "qwen2.5-coder:7b"))
+    endpoint = (
+        os.getenv("REVIEW_ENDPOINT")
+        or os.getenv("OLLAMA_ENDPOINT")
+        or review_cfg.get("review_endpoint")
+        or review_cfg.get("ollama_endpoint")
+        or "http://127.0.0.1:8080/v1/chat/completions"
+    )
+    model = os.getenv("LOCAL_MODEL", review_cfg.get("local_model", "qwen4-local"))
+    timeout = int(os.getenv("REVIEW_TIMEOUT_SECONDS", str(review_cfg.get("timeout_seconds", 90))))
+    api_key = os.getenv("REVIEW_API_KEY", review_cfg.get("api_key", ""))
     system_prompt = build_reviewer_prompt(review_cfg.get("domain_rules", []))
+    user_prompt = f"Review this git diff:\n\n```diff\n{diff_text}\n```"
+    is_openai_chat = endpoint.rstrip("/").endswith("/chat/completions")
 
-    payload = {
-        "model": model,
-        "system": system_prompt,
-        "prompt": f"Review this git diff:\n\n```diff\n{diff_text}\n```",
-        "format": REVIEW_JSON_SCHEMA,
-        "stream": False,
-        "options": {"temperature": 0.1, "num_ctx": 8192},
-    }
+    if is_openai_chat:
+        payload: Dict[str, Any] = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.1,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "kitchen_review",
+                    "schema": REVIEW_JSON_SCHEMA,
+                    "strict": True,
+                },
+            },
+        }
+        if review_cfg.get("enable_thinking", False) is False:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+    else:
+        payload = {
+            "model": model,
+            "system": system_prompt,
+            "prompt": user_prompt,
+            "format": REVIEW_JSON_SCHEMA,
+            "stream": False,
+            "options": {"temperature": 0.1, "num_ctx": 8192},
+        }
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
 
     req = urllib.request.Request(
         endpoint,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=headers,
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             res_body = json.loads(response.read().decode("utf-8"))
-            parsed_json = json.loads(res_body["response"])
-            return parsed_json.get("decision", "CHANGES_REQUESTED"), parsed_json
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            raw_content = (
+                res_body["choices"][0]["message"]["content"]
+                if is_openai_chat
+                else res_body["response"]
+            )
+            parsed_json = json.loads(raw_content)
+            decision = parsed_json.get("decision", "CHANGES_REQUESTED")
+            if parsed_json.get("findings"):
+                decision = "CHANGES_REQUESTED"
+                parsed_json["decision"] = "CHANGES_REQUESTED"
+            return decision, parsed_json
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, KeyError, IndexError, TypeError) as e:
         return "ESCALATE", {
-            "reason": f"Local Ollama service unavailable or returned invalid JSON ({e}).",
+            "reason": f"Local review service unavailable or returned invalid JSON ({e}).",
             "diff_line_count": diff_lines,
         }
 
@@ -316,7 +361,7 @@ def run_single_check_pass(
 def main() -> None:
     cfg = load_config()
     project_name = cfg.get("project", {}).get("name", "Software Kitchen")
-    local_model = os.getenv("LOCAL_MODEL", cfg.get("review", {}).get("local_model", "qwen2.5-coder:7b"))
+    local_model = os.getenv("LOCAL_MODEL", cfg.get("review", {}).get("local_model", "qwen4-local"))
 
     parser = argparse.ArgumentParser(description="Software Kitchen Portable Orchestrator")
     parser.add_argument("task", nargs="?", default="Verify staged changes", help="Task description")
